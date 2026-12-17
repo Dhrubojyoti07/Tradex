@@ -1,24 +1,21 @@
 import crypto from 'node:crypto';
+import { normalizeOrigin, parseAllowedOrigins } from '../config/cors.js';
 import { AppError } from '../utils/appError.js';
 import {
   CSRF_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
 } from '../controllers/auth.controller.js';
 
-function getAllowedOrigin() {
-  return process.env.CLIENT_URL || 'http://localhost:5173';
-}
-
 function isOriginAllowed(originHeader, refererHeader) {
-  const allowedOrigin = getAllowedOrigin();
+  const allowedSet = new Set(parseAllowedOrigins());
 
   if (originHeader) {
-    return originHeader === allowedOrigin;
+    return allowedSet.has(normalizeOrigin(originHeader));
   }
 
   if (refererHeader) {
     try {
-      return new URL(refererHeader).origin === allowedOrigin;
+      return allowedSet.has(normalizeOrigin(new URL(refererHeader).origin));
     } catch {
       return false;
     }

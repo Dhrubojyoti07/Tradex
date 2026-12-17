@@ -1,8 +1,27 @@
 import axios from 'axios';
 import { useAuthStore } from '@/stores/useAuthStore';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (!raw) {
+    return 'http://localhost:5000/api';
+  }
+  if (raw.startsWith('/')) {
+    return raw.replace(/\/+$/, '') || '/api';
+  }
+  try {
+    const parsed = new URL(raw);
+    const trimmedPath = parsed.pathname.replace(/\/+$/, '');
+    if (!trimmedPath) {
+      return `${parsed.origin}/api`;
+    }
+    return `${parsed.origin}${trimmedPath}`;
+  } catch {
+    return raw.replace(/\/+$/, '');
+  }
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 const NO_REFRESH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout'];
 
