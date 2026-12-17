@@ -1285,7 +1285,15 @@ export function createMarketSimulationManager(options = {}) {
             await txHooks.onBeforeMarketStateWrite({ session: txSession });
           }
 
-          await assertMarketStateFenceUpdate(txSession, marketStateSet);
+          const committedState = await assertMarketStateFenceUpdate(
+            txSession,
+            marketStateSet,
+          );
+          if (!releaseLease && committedState?.leaseExpiresAt) {
+            localLeaseExpiresAtMs = new Date(
+              committedState.leaseExpiresAt,
+            ).getTime();
+          }
 
           if (txHooks.onAfterMarketStateWrite) {
             await txHooks.onAfterMarketStateWrite({ session: txSession });
@@ -1420,6 +1428,9 @@ export function createMarketSimulationManager(options = {}) {
     if (!leaseResult.acquired) {
       lifecycleState = 'NON_LEADER';
       ticksEnabled = false;
+      if (autoRecoverOnDisconnect && !isShuttingDown) {
+        scheduleRecoveryProbe();
+      }
       return getSnapshotSummary();
     }
 
@@ -1491,6 +1502,9 @@ export function createMarketSimulationManager(options = {}) {
     if (!leaseResult.acquired) {
       lifecycleState = 'NON_LEADER';
       ticksEnabled = false;
+      if (autoRecoverOnDisconnect && !isShuttingDown) {
+        scheduleRecoveryProbe();
+      }
       return { recovered: false, reason: 'NON_LEADER' };
     }
 
