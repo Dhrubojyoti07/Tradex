@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: #0b0e11;
+  --color-foreground: #f5f7f8;
+  --color-surface: #171d23;
+  --color-surface-elevated: #1d242c;
+  --color-border: #232a33;
+  --color-border-strong: #313b47;
+  --color-primary: #b8ff65;
+  --color-primary-foreground: #0b0e11;
+  --color-muted: #171d23;
+  --color-muted-foreground: #8a929d;
+  --color-accent: #1d242c;
+  --color-accent-foreground: #f5f7f8;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+}
+
+:root {
+  --tx-bg: #0b0e11;
+  --tx-surface: #171d23;
+  --tx-surface-elevated: #1d242c;
+  --tx-accent: #b8ff65;
+  --tx-text: #f5f7f8;
+  --tx-muted: #8a929d;
+  --tx-border: #232a33;
+  --tx-border-strong: #313b47;
+  --tx-shadow-subtle: 0 1px 0 0 rgba(245, 247, 248, 0.04) inset;
+  --tx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tx-duration-fast: 180ms;
+  --tx-duration-base: 320ms;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--tx-bg);
+    color: var(--tx-text);
+    font-family: var(--font-sans);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--tx-bg);
+    color: var(--tx-text);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.025em;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
