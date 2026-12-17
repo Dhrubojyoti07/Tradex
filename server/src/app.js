@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { createCorsOriginChecker } from './config/cors.js';
 import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/auth.routes.js';
 import marketRoutes from './routes/market.routes.js';
@@ -15,9 +16,12 @@ import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
+// Trust first reverse proxy hop (Render / Railway / Cloudflare) for req.ip and rate limiting
+app.set('trust proxy', 1);
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: createCorsOriginChecker(),
     credentials: true,
   }),
 );

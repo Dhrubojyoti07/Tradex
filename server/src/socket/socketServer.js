@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { createCorsOriginChecker } from '../config/cors.js';
 import { createMarketStreamService } from '../services/marketStream.service.js';
 import {
   DEFAULT_MAX_SOCKETS_PER_USER,
@@ -28,7 +29,7 @@ export function attachSocketServer(
 
   const io = new Server(httpServer, {
     cors: {
-      origin: corsOrigin,
+      origin: createCorsOriginChecker(corsOrigin),
       credentials: true,
       methods: ['GET', 'POST'],
     },
