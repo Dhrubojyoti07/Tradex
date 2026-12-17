@@ -1,3 +1,5 @@
+import { AppError } from '../utils/appError.js';
+
 export function normalizeOrigin(origin) {
   if (!origin || typeof origin !== 'string') {
     return '';
@@ -43,6 +45,6 @@ export function createCorsOriginChecker(rawOrigins) {
       return;
     }
 
-    callback(new Error(`Origin ${normalized} not allowed by CORS`));
+    callback(new AppError(`Origin ${normalized} not allowed by CORS`, 403));
   };
 }
