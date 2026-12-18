@@ -91,71 +91,84 @@ export async function ensureSimulatedLiquidityInitialized({
   }
 
   const { account: systemAccount } = await ensureSystemLiquidityAccount({ session });
+  const validInstruments = instruments.filter((inst) => Boolean(inst?._id));
+  if (!validInstruments.length) {
+    return systemAccount;
+  }
 
-  for (const instrument of instruments) {
-    if (!instrument?._id) {
-      continue;
+  const instIds = validInstruments.map((inst) => inst._id);
+  const existingHoldings = await Holding.find({
+    accountId: systemAccount._id,
+    instrumentId: { $in: instIds },
+  }).session(session);
+  const existingConfigs = await SimulatedLiquidity.find({
+    instrumentId: { $in: instIds },
+  }).session(session);
+  const existingSeqs = await OrderBookSequence.find({
+    instrumentId: { $in: instIds },
+  }).session(session);
+
+  const holdingSet = new Set(existingHoldings.map((doc) => String(doc.instrumentId)));
+  const configSet = new Set(existingConfigs.map((doc) => String(doc.instrumentId)));
+  const seqSet = new Set(existingSeqs.map((doc) => String(doc.instrumentId)));
+
+  const missingConfigs = [];
+  const missingSeqs = [];
+
+  for (const instrument of validInstruments) {
+    const instKey = String(instrument._id);
+
+    if (!holdingSet.has(instKey)) {
+      await seedSystemInstrumentInventory({
+        session,
+        systemAccountId: systemAccount._id,
+        instrument,
+        quantity: LIQUIDITY_POLICY_DEFAULTS.initialInstrumentInventory,
+        unitPriceMinor: instrument.initialPriceMinor || instrument.currentPriceMinor,
+      });
     }
 
-    await seedSystemInstrumentInventory({
-      session,
-      systemAccountId: systemAccount._id,
-      instrument,
-      quantity: LIQUIDITY_POLICY_DEFAULTS.initialInstrumentInventory,
-      unitPriceMinor: instrument.initialPriceMinor || instrument.currentPriceMinor,
-    });
-
-    const existingConfig = await SimulatedLiquidity.findOne({
-      instrumentId: instrument._id,
-    }).session(session);
-
-    if (!existingConfig) {
-      await SimulatedLiquidity.create(
-        [
-          {
-            instrumentId: instrument._id,
-            symbol: instrument.symbol,
-            systemAccountId: systemAccount._id,
-            maxGeneratedOrderQty: LIQUIDITY_POLICY_DEFAULTS.maxGeneratedOrderQty,
-            maxOutstandingBidQty: LIQUIDITY_POLICY_DEFAULTS.maxOutstandingBidQty,
-            maxOutstandingAskQty: LIQUIDITY_POLICY_DEFAULTS.maxOutstandingAskQty,
-            maxReplenishPerCycle: LIQUIDITY_POLICY_DEFAULTS.maxReplenishPerCycle,
-            maxCashExposureMinor: LIQUIDITY_POLICY_DEFAULTS.maxCashExposureMinor,
-            maxInventoryExposure: LIQUIDITY_POLICY_DEFAULTS.maxInventoryExposure,
-            spreadTicks: LIQUIDITY_POLICY_DEFAULTS.spreadTicks,
-            maxDeviationBps: LIQUIDITY_POLICY_DEFAULTS.maxDeviationBps,
-            minReplenishIntervalMs: LIQUIDITY_POLICY_DEFAULTS.minReplenishIntervalMs,
-            lastQuoteSeq: 0,
-            lastCheckpointId: 0,
-            lastFencingToken: 0,
-            lastReplenishId: null,
-            lastReplenishedAt: null,
-            replenishmentCount: 0,
-            replenishmentHistory: [],
-            isSimulated: true,
-          },
-        ],
-        { session },
-      );
+    if (!configSet.has(instKey)) {
+      missingConfigs.push({
+        instrumentId: instrument._id,
+        symbol: instrument.symbol,
+        systemAccountId: systemAccount._id,
+        maxGeneratedOrderQty: LIQUIDITY_POLICY_DEFAULTS.maxGeneratedOrderQty,
+        maxOutstandingBidQty: LIQUIDITY_POLICY_DEFAULTS.maxOutstandingBidQty,
+        maxOutstandingAskQty: LIQUIDITY_POLICY_DEFAULTS.maxOutstandingAskQty,
+        maxReplenishPerCycle: LIQUIDITY_POLICY_DEFAULTS.maxReplenishPerCycle,
+        maxCashExposureMinor: LIQUIDITY_POLICY_DEFAULTS.maxCashExposureMinor,
+        maxInventoryExposure: LIQUIDITY_POLICY_DEFAULTS.maxInventoryExposure,
+        spreadTicks: LIQUIDITY_POLICY_DEFAULTS.spreadTicks,
+        maxDeviationBps: LIQUIDITY_POLICY_DEFAULTS.maxDeviationBps,
+        minReplenishIntervalMs: LIQUIDITY_POLICY_DEFAULTS.minReplenishIntervalMs,
+        lastQuoteSeq: 0,
+        lastCheckpointId: 0,
+        lastFencingToken: 0,
+        lastReplenishId: null,
+        lastReplenishedAt: null,
+        replenishmentCount: 0,
+        replenishmentHistory: [],
+        isSimulated: true,
+      });
     }
 
-    const existingSeq = await OrderBookSequence.findOne({
-      instrumentId: instrument._id,
-    }).session(session);
-    if (!existingSeq) {
-      await OrderBookSequence.create(
-        [
-          {
-            instrumentId: instrument._id,
-            symbol: instrument.symbol,
-            nextSequence: 1,
-            lastFencingToken: 0,
-            version: 0,
-          },
-        ],
-        { session },
-      );
+    if (!seqSet.has(instKey)) {
+      missingSeqs.push({
+        instrumentId: instrument._id,
+        symbol: instrument.symbol,
+        nextSequence: 1,
+        lastFencingToken: 0,
+        version: 0,
+      });
     }
+  }
+
+  if (missingConfigs.length > 0) {
+    await SimulatedLiquidity.insertMany(missingConfigs, { session });
+  }
+  if (missingSeqs.length > 0) {
+    await OrderBookSequence.insertMany(missingSeqs, { session });
   }
 
   return systemAccount;

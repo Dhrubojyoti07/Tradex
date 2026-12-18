@@ -23,7 +23,7 @@ import { sanitizeErrorMessage } from '../middleware/errorHandler.js';
 
 export const DEFAULT_TICK_INTERVAL_MS = 1500;
 export const DEFAULT_FLUSH_INTERVAL_MS = 3000;
-export const DEFAULT_LEASE_TTL_MS = 15000;
+export const DEFAULT_LEASE_TTL_MS = 30000;
 export const DEFAULT_LEASE_RENEW_MS = 5000;
 export const DEFAULT_RECOVERY_RETRY_MS = 5000;
 export const SIM_SEQ_RECOVERY_STRIDE = 1000;
@@ -910,6 +910,13 @@ export function createMarketSimulationManager(options = {}) {
               StaleFenceErrorClass: StaleFenceError,
             });
           }
+
+          const freshNow = new Date(nowFn());
+          workingState = await assertMarketStateFenceUpdate(txSession, {
+            heartbeatAt: freshNow,
+            leaseExpiresAt: new Date(freshNow.getTime() + leaseTtlMs),
+          });
+          localLeaseExpiresAtMs = new Date(workingState.leaseExpiresAt).getTime();
 
           const formingCandleDocs = await loadLatestFormingCandles(
             workingInstruments.map((i) => i.symbol),
