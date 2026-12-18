@@ -7,7 +7,7 @@ import {
 } from '@/components/intro/scenes/graphs/graphFormations';
 
 const DESKTOP_PARTICLE_COUNT = 4600;
-const MOBILE_PARTICLE_COUNT = 1500;
+const MOBILE_PARTICLE_COUNT = 2200;
 
 const VERTEX_SHADER = /* glsl */ `
   attribute vec3 aGraphPos;
@@ -34,6 +34,7 @@ const VERTEX_SHADER = /* glsl */ `
   uniform float uLightSweep;
   uniform float uTransitionOut;
   uniform float uPixelRatio;
+  uniform float uPointScale;
 
   varying float vColorMix;
   varying float vAlpha;
@@ -112,8 +113,8 @@ const VERTEX_SHADER = /* glsl */ `
 
     float depthDist = max(-mvPosition.z, 1.0);
     float sizeMul = 1.0 + tracerBoost * 0.45 + sweepHighlight * 0.45 - (isAmbient ? 0.18 * morphFactor : 0.0);
-    float pointSize = aScale * sizeMul * uPixelRatio * (86.0 / depthDist);
-    gl_PointSize = clamp(pointSize, 1.4, 8.2);
+    float pointSize = aScale * sizeMul * uPixelRatio * uPointScale * (86.0 / depthDist);
+    gl_PointSize = clamp(pointSize, 1.6, 8.8);
 
     float depthFade = 1.0 - smoothstep(3.0, 38.0, depthDist);
     float twinkle = 0.88 + 0.12 * sin(uTime * 1.7 + aPhase * 2.1);
@@ -223,9 +224,10 @@ export function ParticleUniverse({ progressRef, mode = '3d-full' }) {
           uLightSweep: { value: 0 },
           uTransitionOut: { value: 0 },
           uPixelRatio: { value: 1 },
+          uPointScale: { value: mode === '3d-lite' ? 1.22 : 1.0 },
         },
       }),
-    [],
+    [mode],
   );
 
   useEffect(() => {
@@ -248,6 +250,7 @@ export function ParticleUniverse({ progressRef, mode = '3d-full' }) {
 
     mat.uniforms.uTime.value = elapsedRef.current;
     mat.uniforms.uPixelRatio.value = Math.min(state.gl.getPixelRatio(), 2);
+    mat.uniforms.uPointScale.value = mode === '3d-lite' ? 1.22 : 1.0;
 
     if (progress) {
       mat.uniforms.uReveal.value = progress.particleReveal;

@@ -45,7 +45,7 @@ function IntroGate() {
       fallback={
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-[100] bg-[#0B0E11]"
+          className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-hidden bg-[#0B0E11]"
         />
       }
     >

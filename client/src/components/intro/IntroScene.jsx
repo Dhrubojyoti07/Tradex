@@ -11,11 +11,29 @@ import { WaveGraph } from '@/components/intro/scenes/graphs/WaveGraph';
 import { GraphConvergence } from '@/components/intro/scenes/GraphConvergence';
 import { TradeXParticleReveal } from '@/components/intro/scenes/TradeXParticleReveal';
 
-function IntroCameraRig({ progressRef, enableParallax }) {
-  const { camera, pointer, size } = useThree();
-  const parallaxOffset = useRef({ x: 0, y: 0 });
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
 
-  useFrame((_, delta) => {
+function IntroCameraRig({ progressRef, enableParallax }) {
+  const parallaxOffset = useRef({ x: 0, y: 0 });
+  const cameraRef = useRef(null);
+  const { camera } = useThree();
+
+  useEffect(() => {
+    cameraRef.current = camera;
+    return () => {
+      cameraRef.current = null;
+    };
+  }, [camera]);
+
+  useFrame((state, delta) => {
+    const activeCamera = cameraRef.current;
+    if (!activeCamera) {
+      return;
+    }
+
+    const { pointer, size } = state;
     const progress = progressRef.current;
     const damping = 1 - Math.exp(-4.5 * Math.min(delta, 0.05));
 
@@ -28,15 +46,31 @@ function IntroCameraRig({ progressRef, enableParallax }) {
       (targetOffsetY - parallaxOffset.current.y) * damping;
 
     const aspect = size.width / Math.max(size.height, 1);
-    const portraitZScale = aspect < 1 ? Math.min(1.5, 1 / Math.max(aspect, 0.52) * 0.68) : 1;
+    const isPortrait = aspect < 1;
+    const portraitRatio = isPortrait
+      ? Math.min(1 / Math.max(aspect, 0.42), 2.35)
+      : 1;
+    const targetFov = isPortrait
+      ? clamp(48 + (portraitRatio - 1) * 18, 48, 70)
+      : 48;
 
-    camera.position.set(
-      progress.cameraX + parallaxOffset.current.x,
+    if (Math.abs(activeCamera.fov - targetFov) > 0.05) {
+      activeCamera.fov = targetFov;
+      activeCamera.updateProjectionMatrix();
+    }
+
+    const portraitZScale = isPortrait
+      ? clamp(1 + (portraitRatio - 1) * 0.34, 1, 1.46)
+      : 1;
+    const xPanScale = isPortrait ? 0.42 : 1;
+
+    activeCamera.position.set(
+      progress.cameraX * xPanScale + parallaxOffset.current.x,
       progress.cameraY + parallaxOffset.current.y,
       progress.cameraZ * portraitZScale,
     );
-    camera.lookAt(
-      progress.cameraLookX,
+    activeCamera.lookAt(
+      progress.cameraLookX * xPanScale,
       progress.cameraLookY,
       progress.cameraLookZ,
     );
@@ -135,7 +169,7 @@ export function IntroScene({
       data-intro-scene-mode={mode}
     >
       <Canvas
-        dpr={isLite ? [1, 1.35] : [1, 1.75]}
+        dpr={isLite ? [1, 1.5] : [1, 1.75]}
         gl={{
           antialias: !isLite,
           powerPreference: 'high-performance',
@@ -146,13 +180,16 @@ export function IntroScene({
           position: [0, 0.4, INTRO_CAMERA_WAYPOINTS.startZ],
           fov: 48,
           near: 0.1,
-          far: 90,
+          far: 95,
         }}
         fallback={fallback}
         onCreated={handleCreated}
       >
         <color attach="background" args={['#0B0E11']} />
-        <fog attach="fog" args={['#0B0E11', 14, 46]} />
+        <fog
+          attach="fog"
+          args={['#0B0E11', isLite ? 18 : 14, isLite ? 58 : 46]}
+        />
 
         <ambientLight intensity={0.28} color="#8A929D" />
         <directionalLight

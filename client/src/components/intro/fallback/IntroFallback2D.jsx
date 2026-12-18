@@ -73,6 +73,12 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
 
     startIntro('2d');
 
+    let previousOverflow = '';
+    if (typeof document !== 'undefined') {
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+
     const failsafeTimer = window.setTimeout(() => {
       finishIntro(false);
     }, INTRO_TIMING.fallbackFailsafeMs);
@@ -172,6 +178,9 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
     return () => {
       window.clearTimeout(failsafeTimer);
       window.removeEventListener('keydown', handleKeyDown);
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = previousOverflow;
+      }
       timelineRef.current = null;
       ctx.revert();
     };
@@ -187,7 +196,7 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
       role="dialog"
       aria-modal="true"
       aria-label="TradeX introductory animation"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B0E11] px-4"
+      className="fixed inset-0 z-[100] flex h-[100dvh] w-full flex-col items-center justify-center overflow-hidden touch-none select-none bg-[#0B0E11] px-4"
     >
       <div
         className="pointer-events-none absolute inset-0 opacity-25"
@@ -199,12 +208,11 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
         aria-hidden="true"
       />
 
-      <div className="relative z-10 flex flex-col items-center gap-4 rounded-xl border border-[#232A33]/90 bg-[#12171E]/80 px-8 py-7 text-center shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-md">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-md border border-[#232A33] bg-[#171D23]">
+      <div className="relative z-10 flex w-full max-w-[340px] flex-col items-center gap-3.5 rounded-xl border border-[#232A33]/90 bg-[#12171E]/80 px-5 py-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-md sm:max-w-md sm:gap-4 sm:px-8 sm:py-7">
+        <div className="flex items-center gap-3 sm:gap-3.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[#232A33] bg-[#171D23] sm:h-12 sm:w-12">
             <svg
-              width="26"
-              height="26"
+              className="h-5 w-5 sm:h-[26px] sm:w-[26px]"
               viewBox="0 0 24 24"
               fill="none"
               aria-hidden="true"
@@ -228,7 +236,7 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
 
           <span
             data-fallback-wordmark
-            className="font-[family-name:var(--font-heading)] text-3xl font-bold tracking-tight text-[#F5F7F8]"
+            className="font-[family-name:var(--font-heading)] text-2xl font-bold tracking-tight text-[#F5F7F8] sm:text-3xl"
           >
             Trade<span className="text-[#B8FF65]">X</span>
           </span>
@@ -236,14 +244,13 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
 
         <p
           data-fallback-subtitle
-          className="font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.2em] text-[#8A929D]"
+          className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-[#8A929D] sm:text-[11px] sm:tracking-[0.2em]"
         >
           The Market Awakens &bull; Simulated Visual
         </p>
 
         <svg
-          width="176"
-          height="24"
+          className="h-6 w-36 sm:w-44"
           viewBox="0 0 176 24"
           fill="none"
           aria-hidden="true"
@@ -263,7 +270,7 @@ export function IntroFallback2D({ onComplete, onSkip, forceVisible = false }) {
         type="button"
         onClick={handleSkip}
         aria-label="Skip intro"
-        className="absolute right-5 bottom-6 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#232A33] bg-[#171D23] px-3.5 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-[#F5F7F8] transition-colors hover:border-[#B8FF65]/60 hover:text-[#B8FF65] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8FF65] sm:right-8 sm:bottom-8"
+        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-20 inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[#232A33] bg-[#171D23] px-4 py-2.5 font-[family-name:var(--font-mono)] text-xs font-medium text-[#F5F7F8] transition-colors hover:border-[#B8FF65]/60 hover:text-[#B8FF65] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8FF65] sm:right-8 sm:bottom-8"
       >
         <span>Skip Intro</span>
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

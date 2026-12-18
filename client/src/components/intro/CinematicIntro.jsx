@@ -159,16 +159,25 @@ export function CinematicIntro({
       return undefined;
     }
 
+    let previousOverflow = '';
     if (typeof document !== 'undefined') {
       previousFocusRef.current = document.activeElement;
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
     }
 
     if (!showFallback) {
       startIntro(capability.mode);
     }
 
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
     const focusRaf = window.requestAnimationFrame(() => {
-      skipButtonRef.current?.focus({ preventScroll: true });
+      if (!isCoarsePointer) {
+        skipButtonRef.current?.focus({ preventScroll: true });
+      }
     });
 
     const initTimer = window.setTimeout(() => {
@@ -185,6 +194,9 @@ export function CinematicIntro({
       window.cancelAnimationFrame(focusRaf);
       window.clearTimeout(initTimer);
       window.clearTimeout(failsafeTimer);
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = previousOverflow;
+      }
     };
   }, [
     capability.mode,
@@ -239,7 +251,7 @@ export function CinematicIntro({
       role="dialog"
       aria-modal="true"
       aria-label="TradeX 3D introduction"
-      className="fixed inset-0 z-[100] bg-[#0B0E11]"
+      className="fixed inset-0 z-[100] h-[100dvh] w-full overflow-hidden touch-none select-none bg-[#0B0E11]"
     >
       <IntroErrorBoundary
         onError={triggerFallback2D}
@@ -271,12 +283,12 @@ export function CinematicIntro({
 
       <div
         data-intro-wordmark-group
-        className="pointer-events-none absolute inset-x-0 bottom-[15%] z-10 flex flex-col items-center px-4 text-center opacity-0 sm:bottom-[13%]"
+        className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-10 flex flex-col items-center px-4 text-center opacity-0 sm:bottom-[13%]"
       >
-        <h2 className="font-[family-name:var(--font-heading)] text-4xl font-bold tracking-[0.22em] text-[#F5F7F8] sm:text-5xl">
+        <h2 className="font-[family-name:var(--font-heading)] text-3xl font-bold tracking-[0.18em] text-[#F5F7F8] sm:text-5xl sm:tracking-[0.22em]">
           TRADE<span className="text-[#B8FF65]">X</span>
         </h2>
-        <p className="mt-2.5 font-[family-name:var(--font-mono)] text-xs uppercase tracking-[0.28em] text-[#8A929D]">
+        <p className="mt-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.2em] text-[#8A929D] sm:mt-2.5 sm:text-xs sm:tracking-[0.28em]">
           THE MARKET AWAKENS
         </p>
       </div>
@@ -286,7 +298,7 @@ export function CinematicIntro({
         type="button"
         onClick={handleSkip}
         aria-label="Skip intro"
-        className="absolute right-5 bottom-6 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#232A33] bg-[#171D23]/90 px-3.5 py-2 font-[family-name:var(--font-mono)] text-xs font-medium text-[#F5F7F8] transition-colors hover:border-[#B8FF65]/60 hover:text-[#B8FF65] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8FF65] sm:right-8 sm:bottom-8"
+        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-20 inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-[#232A33] bg-[#171D23]/90 px-4 py-2.5 font-[family-name:var(--font-mono)] text-xs font-medium text-[#F5F7F8] transition-colors hover:border-[#B8FF65]/60 hover:text-[#B8FF65] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8FF65] sm:right-8 sm:bottom-8"
       >
         <span>Skip Intro</span>
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
