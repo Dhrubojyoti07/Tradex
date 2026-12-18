@@ -727,4 +727,93 @@ describe('TradeX Sub-phase 2B — Replica Set Lifecycle, Fencing & REST APIs', (
     assert.equal(delRes.status, 200);
     assert.equal(delRes.body.symbols.includes('INDV'), false);
   });
+
+  it('auto-promotes standby NON_LEADER after unreleased lease expiry and recovers from transient startup tx error', async () => {
+    const managerA = trackManager(
+      createMarketSimulationManager({
+        instanceId: 'rolling-old-A',
+        tickIntervalMs: 60_000,
+        flushIntervalMs: 60_000,
+        leaseTtlMs: 400,
+        leaseRenewMs: 60_000,
+        autoRecoverOnDisconnect: false,
+      }),
+    );
+
+    const startA = await managerA.start();
+    assert.equal(startA.lifecycleState, 'LEADER_ACTIVE');
+    assert.equal(startA.fencingToken, 1);
+
+    // Halt A locally without releasing its MongoDB lease (simulating abrupt crash / SIGKILL)
+    managerA.haltSimulation('SIMULATED_CRASH');
+
+    const managerB = trackManager(
+      createMarketSimulationManager({
+        instanceId: 'rolling-new-B',
+        tickIntervalMs: 60_000,
+        flushIntervalMs: 60_000,
+        leaseTtlMs: 5_000,
+        leaseRenewMs: 60_000,
+        recoveryRetryMs: 150,
+        autoRecoverOnDisconnect: true,
+      }),
+    );
+
+    const startB = await managerB.start();
+    assert.equal(startB.lifecycleState, 'NON_LEADER');
+    assert.equal(startB.fencingToken, 0);
+
+    // Wait for A's 400ms lease to expire and B's 150ms standby probe to promote B
+    const deadlineMs = Date.now() + 3_000;
+    while (
+      managerB.getSnapshotSummary().lifecycleState !== 'LEADER_ACTIVE' &&
+      Date.now() < deadlineMs
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+
+    const summaryB = managerB.getSnapshotSummary();
+    assert.equal(summaryB.lifecycleState, 'LEADER_ACTIVE');
+    assert.equal(summaryB.fencingToken, 2);
+    assert.equal(summaryB.sessionNumber, 2);
+    await managerB.shutdown();
+
+    // Transient startup tx probe failure recovers automatically when autoRecoverOnDisconnect=true
+    let probeCalls = 0;
+    const flakyManager = trackManager(
+      createMarketSimulationManager({
+        instanceId: 'flaky-startup-C',
+        tickIntervalMs: 60_000,
+        flushIntervalMs: 60_000,
+        leaseTtlMs: 5_000,
+        leaseRenewMs: 60_000,
+        recoveryRetryMs: 100,
+        autoRecoverOnDisconnect: true,
+        async verifyTransactionsFn() {
+          probeCalls += 1;
+          if (probeCalls === 1) {
+            throw new Error('Transient Atlas connection hiccup');
+          }
+          return { ok: true, setName: 'testset' };
+        },
+      }),
+    );
+
+    const flakyStart = await flakyManager.start();
+    assert.equal(flakyStart.lifecycleState, 'PAUSED');
+    assert.equal(flakyStart.pauseReason, 'TRANSACTIONS_UNAVAILABLE');
+
+    const flakyDeadlineMs = Date.now() + 3_000;
+    while (
+      flakyManager.getSnapshotSummary().lifecycleState !== 'LEADER_ACTIVE' &&
+      Date.now() < flakyDeadlineMs
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+
+    const flakyRecovered = flakyManager.getSnapshotSummary();
+    assert.equal(flakyRecovered.lifecycleState, 'LEADER_ACTIVE');
+    assert.equal(flakyRecovered.fencingToken, 3);
+    assert.ok(probeCalls >= 2);
+  });
 });

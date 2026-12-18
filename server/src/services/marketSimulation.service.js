@@ -394,6 +394,12 @@ export function createMarketSimulationManager(options = {}) {
       pauseReason: reason,
     });
 
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn(
+        `[TradeX Sim] Halted (${reason}), scheduleRecovery=${Boolean(scheduleRecovery && autoRecoverOnDisconnect && !isShuttingDown)}`,
+      );
+    }
+
     if (scheduleRecovery && autoRecoverOnDisconnect && !isShuttingDown) {
       scheduleRecoveryProbe();
     }
@@ -567,13 +573,20 @@ export function createMarketSimulationManager(options = {}) {
 
     try {
       let updated;
-      try {
-        updated = await attemptRenew();
-      } catch (err) {
-        if (err?.code === 112 || err?.errorLabels?.includes?.('TransientTransactionError')) {
-          await new Promise((resolve) => setTimeout(resolve, 200));
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
           updated = await attemptRenew();
-        } else {
+          break;
+        } catch (err) {
+          const isTransientConflict =
+            err?.code === 112 ||
+            err?.errorLabels?.includes?.('TransientTransactionError');
+          if (isTransientConflict && attempt < 2) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, 200 * (attempt + 1)),
+            );
+            continue;
+          }
           throw err;
         }
       }
@@ -585,7 +598,13 @@ export function createMarketSimulationManager(options = {}) {
 
       localLeaseExpiresAtMs = new Date(updated.leaseExpiresAt).getTime();
       return true;
-    } catch {
+    } catch (err) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.warn(
+          '[TradeX Sim] Lease renewal error:',
+          sanitizeErrorMessage(err?.message),
+        );
+      }
       haltSimulation('LEASE_UNAVAILABLE', { scheduleRecovery: true });
       return false;
     }
@@ -921,7 +940,9 @@ export function createMarketSimulationManager(options = {}) {
       }
 
       if (err instanceof StaleFenceError) {
-        haltSimulation('FENCE_SUPERSEDED');
+        haltSimulation('FENCE_SUPERSEDED', {
+          scheduleRecovery: autoRecoverOnDisconnect,
+        });
         return { ok: false, reason: 'FENCE_SUPERSEDED' };
       }
 
@@ -1364,7 +1385,9 @@ export function createMarketSimulationManager(options = {}) {
       return true;
     } catch (err) {
       if (err instanceof StaleFenceError) {
-        haltSimulation('FENCE_SUPERSEDED', { scheduleRecovery: false });
+        haltSimulation('FENCE_SUPERSEDED', {
+          scheduleRecovery: autoRecoverOnDisconnect,
+        });
         throw err;
       }
       throw err;
@@ -1419,31 +1442,77 @@ export function createMarketSimulationManager(options = {}) {
         '[TradeX Sim] MongoDB replica-set transaction support unavailable:',
         sanitizeErrorMessage(error?.message),
       );
-      haltSimulation('TRANSACTIONS_UNAVAILABLE', { scheduleRecovery: false });
+      haltSimulation('TRANSACTIONS_UNAVAILABLE', {
+        scheduleRecovery: autoRecoverOnDisconnect,
+      });
       lifecycleState = 'PAUSED';
       return getSnapshotSummary();
     }
 
-    const leaseResult = await acquireLeaderLease();
+    let leaseResult;
+    try {
+      leaseResult = await acquireLeaderLease();
+    } catch (error) {
+      if (!autoRecoverOnDisconnect) {
+        throw error;
+      }
+      console.warn(
+        '[TradeX Sim] Startup lease acquisition failed; scheduling recovery:',
+        sanitizeErrorMessage(error?.message),
+      );
+      haltSimulation('LEASE_UNAVAILABLE', { scheduleRecovery: true });
+      return getSnapshotSummary();
+    }
+
     if (!leaseResult.acquired) {
       lifecycleState = 'NON_LEADER';
       ticksEnabled = false;
+      if (process.env.NODE_ENV !== 'test') {
+        console.log(
+          `[TradeX Sim] Started in NON_LEADER standby mode (instance=${instanceId}); autoRecover=${autoRecoverOnDisconnect}`,
+        );
+      }
       if (autoRecoverOnDisconnect && !isShuttingDown) {
         scheduleRecoveryProbe();
       }
       return getSnapshotSummary();
     }
 
-    const initResult = await seedOrRecoverAndHydrate({
-      needsRecovery: leaseResult.needsRecovery,
-    });
+    let initResult;
+    try {
+      initResult = await seedOrRecoverAndHydrate({
+        needsRecovery: leaseResult.needsRecovery,
+      });
+    } catch (error) {
+      if (!autoRecoverOnDisconnect) {
+        throw error;
+      }
+      console.warn(
+        '[TradeX Sim] Startup hydration failed; scheduling recovery:',
+        sanitizeErrorMessage(error?.message),
+      );
+      haltSimulation('LEASE_UNAVAILABLE', { scheduleRecovery: true });
+      return getSnapshotSummary();
+    }
     if (!initResult.ok) {
+      if (
+        autoRecoverOnDisconnect &&
+        !isShuttingDown &&
+        initResult.reason === 'FENCE_SUPERSEDED'
+      ) {
+        scheduleRecoveryProbe();
+      }
       return getSnapshotSummary();
     }
 
     attachConnectionListeners();
 
     if (lifecycleState === 'LEADER_ACTIVE') {
+      if (process.env.NODE_ENV !== 'test') {
+        console.log(
+          `[TradeX Sim] Leader active (instance=${instanceId}, fencingToken=${activeFencingToken}, session=${sessionNumber}, recovery=${leaseResult.needsRecovery})`,
+        );
+      }
       scheduleNextLeaseRenewal();
       scheduleNextFlush();
       scheduleNextTick();
@@ -1513,11 +1582,23 @@ export function createMarketSimulationManager(options = {}) {
       needsRecovery: true,
     });
     if (!recResult.ok) {
+      if (
+        autoRecoverOnDisconnect &&
+        !isShuttingDown &&
+        recResult.reason === 'FENCE_SUPERSEDED'
+      ) {
+        scheduleRecoveryProbe();
+      }
       return { recovered: false, reason: recResult.reason };
     }
 
     attachConnectionListeners();
     if (lifecycleState === 'LEADER_ACTIVE') {
+      if (process.env.NODE_ENV !== 'test') {
+        console.log(
+          `[TradeX Sim] Recovered leader lease (instance=${instanceId}, fencingToken=${activeFencingToken}, session=${sessionNumber})`,
+        );
+      }
       scheduleNextLeaseRenewal();
       scheduleNextFlush();
       scheduleNextTick();
