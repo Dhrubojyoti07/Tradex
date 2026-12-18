@@ -14,6 +14,8 @@ router.get('/', (_req, res) => {
       lifecycleState: sim.lifecycleState,
       marketStatus: sim.marketStatus,
       pauseReason: sim.pauseReason,
+      lastError: sim.lastError,
+      lastHaltAt: sim.lastHaltAt,
       fencingToken: sim.fencingToken,
       tickCounter: sim.tickCounter,
     },

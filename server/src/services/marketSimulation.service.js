@@ -300,6 +300,8 @@ export function createMarketSimulationManager(options = {}) {
   let committedSnapshot = null;
   let marketStatus = configuredStatus;
   let pauseReason = null;
+  let lastError = null;
+  let lastHaltAt = null;
   let ticksEnabled = false;
   let isShuttingDown = false;
   let isHalted = false;
@@ -378,13 +380,20 @@ export function createMarketSimulationManager(options = {}) {
     });
   }
 
-  function haltSimulation(reason = 'LEASE_UNAVAILABLE', { scheduleRecovery = false } = {}) {
+  function haltSimulation(
+    reason = 'LEASE_UNAVAILABLE',
+    { scheduleRecovery = false, errorMessage = null } = {},
+  ) {
     isHalted = true;
     ticksEnabled = false;
     localLeaseExpiresAtMs = 0;
     committedSnapshot = null;
     marketStatus = 'PAUSED';
     pauseReason = reason;
+    lastHaltAt = new Date(nowFn()).toISOString();
+    if (errorMessage) {
+      lastError = sanitizeErrorMessage(errorMessage);
+    }
     if (lifecycleState !== 'STOPPING' && lifecycleState !== 'STOPPED') {
       lifecycleState = 'HALTED';
     }
@@ -396,7 +405,7 @@ export function createMarketSimulationManager(options = {}) {
 
     if (process.env.NODE_ENV !== 'test') {
       console.warn(
-        `[TradeX Sim] Halted (${reason}), scheduleRecovery=${Boolean(scheduleRecovery && autoRecoverOnDisconnect && !isShuttingDown)}`,
+        `[TradeX Sim] Halted (${reason}), scheduleRecovery=${Boolean(scheduleRecovery && autoRecoverOnDisconnect && !isShuttingDown)}${lastError ? `, detail=${lastError}` : ''}`,
       );
     }
 
@@ -942,6 +951,7 @@ export function createMarketSimulationManager(options = {}) {
       if (err instanceof StaleFenceError) {
         haltSimulation('FENCE_SUPERSEDED', {
           scheduleRecovery: autoRecoverOnDisconnect,
+          errorMessage: err?.message,
         });
         return { ok: false, reason: 'FENCE_SUPERSEDED' };
       }
@@ -1387,6 +1397,7 @@ export function createMarketSimulationManager(options = {}) {
       if (err instanceof StaleFenceError) {
         haltSimulation('FENCE_SUPERSEDED', {
           scheduleRecovery: autoRecoverOnDisconnect,
+          errorMessage: err?.message,
         });
         throw err;
       }
@@ -1727,6 +1738,8 @@ export function createMarketSimulationManager(options = {}) {
       lifecycleState,
       marketStatus,
       pauseReason,
+      lastError,
+      lastHaltAt,
       fencingToken: activeFencingToken,
       ticksEnabled,
       tickCounter,
